@@ -1,0 +1,24 @@
+# 音频对比学习预训练配置
+
+seed: 0
+
+audio:
+  split: train
+  sample_rate: 22050
+  n_fft: 2048
+  hop_length: 512
+  n_mels: 128
+  max_seconds: 15.0
+
+pretrain:
+  epochs: 20
+  batch_size: 32
+  lr: 3.0e-4
+  embed_dim: 512
+  proj_dim: 128
+  temperature: 0.1
+  num_workers: 4
+  device: auto
+
+paths:
+  model_dir: models

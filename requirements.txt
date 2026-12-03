@@ -9,5 +9,9 @@ tqdm>=4.66
 gymnasium>=1.0
 mujoco>=3.1
 stable-baselines3>=2.4
+# 对比学习 / 自监督（纯 PyTorch 实现，无额外依赖）
 # PyTorch：当前环境为 CPU 版；GPU 服务器请按官网命令安装对应 CUDA 版本
 torch>=2.3
+# 视频可视化（可选）
+imageio>=2.31
+imageio-ffmpeg>=0.4

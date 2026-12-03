@@ -1,0 +1,33 @@
+# 节拍对齐跳舞训练配置
+
+seed: 0
+
+audio:
+  split: train
+  sample_rate: 22050
+  n_fft: 2048
+  hop_length: 512
+  n_mels: 128
+  max_seconds: 15.0
+
+dance:
+  action_dim: 17          # Humanoid-v5 动作空间维度
+  n_frames: 64            # 输出动作序列帧数
+  fps: 4.0                # 动作帧率（n_frames / max_seconds ≈ 4）
+  max_beats: 64
+  sigma: 0.15             # 节拍高斯核宽度（秒）
+  energy_weight: 1.0      # 节拍对齐权重
+  amplitude_weight: 0.01  # 运动幅度正则权重（防塌缩）
+
+train:
+  epochs: 50
+  batch_size: 16
+  lr: 1.0e-4
+  embed_dim: 512
+  freeze_encoder: true    # 冻结预训练音频编码器
+  num_workers: 4
+  device: auto
+
+paths:
+  pretrain_model: models/audio_contrastive.pt
+  model_dir: models

@@ -5,7 +5,6 @@
 2. 服务器：/HUBU-AI027/data（账号根目录，数据盘空间大）
 3. 其他环境：~/data
 
-本地 Windows 上 ~/data（C:\\Users\\26645\\data）已链接到 D:\\data。
 """
 
 from __future__ import annotations
