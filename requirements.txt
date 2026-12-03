@@ -1,0 +1,13 @@
+# 数据与音频
+huggingface_hub>=0.34,<1.0
+datasets>=3.0
+soundfile>=0.12
+pandas>=2.0
+pyyaml>=6.0
+tqdm>=4.66
+# 强化学习 / 物理仿真
+gymnasium>=1.0
+mujoco>=3.1
+stable-baselines3>=2.4
+# PyTorch：当前环境为 CPU 版；GPU 服务器请按官网命令安装对应 CUDA 版本
+torch>=2.3
