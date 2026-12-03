@@ -7,7 +7,7 @@
     python scripts/download_musicbench.py --verify           # 仅校验本地文件大小
 
 环境变量：
-    DATA_ROOT     数据根目录，默认 ~/data
+    DATA_ROOT     数据根目录，默认服务器 /HUBU-AI027/data，其他环境 ~/data
     HF_ENDPOINT   下载端点，默认 https://hf-mirror.com（huggingface.co 直连不可用）
 """
 
@@ -25,7 +25,7 @@ os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.config import AUDIO_DIR, MUSICBENCH_DIR, REPO_ID  # noqa: E402
+from src.config import MUSICBENCH_DIR, REPO_ID  # noqa: E402
 
 METADATA_FILES = ["MusicBench_train.json", "MusicBench_test_A.json", "MusicBench_test_B.json"]
 AUDIO_FILES = ["MusicBench.tar.gz"]
@@ -52,8 +52,16 @@ def human(size: float) -> str:
 def check_free_space(required_bytes: int, root: Path) -> bool:
     import shutil
 
-    free = shutil.disk_usage(root).free
-    print(f"[disk] 目标目录 {root} 可用 {human(free)}，本次需要约 {human(required_bytes)}")
+    # 目录可能还不存在，向上找到最近一个已存在的目录再查磁盘
+    probe = root
+    while not probe.exists() and probe.parent != probe:
+        probe = probe.parent
+    try:
+        free = shutil.disk_usage(probe).free
+    except OSError:
+        print(f"[disk] 无法检测 {root} 的磁盘空间，跳过检查")
+        return True
+    print(f"[disk] 目标目录 {root}（所在磁盘 {probe}）可用 {human(free)}，本次需要约 {human(required_bytes)}")
     return free >= required_bytes
 
 
@@ -184,7 +192,7 @@ def extract(archive: Path, dest: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="下载 MusicBench 数据集到 DATA_ROOT/MusicBench")
-    parser.add_argument("--root", type=Path, default=MUSICBENCH_DIR, help="保存目录，默认 ~/data/MusicBench")
+    parser.add_argument("--root", type=Path, default=MUSICBENCH_DIR, help="保存目录，默认 DATA_ROOT/MusicBench")
     parser.add_argument("--with-audio", action="store_true", help="同时下载 15.6 GiB 音频压缩包")
     parser.add_argument("--extract", action="store_true", help="下载后解压音频到 audio/")
     parser.add_argument("--fma-eval", action="store_true", help="额外下载 FMACaps 评估集（约 284 MB）")
@@ -210,7 +218,7 @@ def main() -> int:
         need = int(need * 1.05)
     if args.extract:
         need += EXPECTED_SIZES["MusicBench.tar.gz"]  # 解压后额外占用
-    if not check_free_space(need, root if root.exists() else root.parent):
+    if not check_free_space(need, root):
         print("磁盘空间不足，已终止。可用 --root 指定其他目录，或先不下音频（去掉 --with-audio）。")
         return 1
 
@@ -223,7 +231,7 @@ def main() -> int:
         if not archive.is_file():
             print("未找到 MusicBench.tar.gz，无法解压。")
             return 1
-        extract(archive, AUDIO_DIR)
+        extract(archive, root / "audio")
 
     print("\n全部完成。数据目录：", root)
     return 0

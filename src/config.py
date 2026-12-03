@@ -1,8 +1,11 @@
 """项目级路径解析。
 
-数据默认放在 ~/data/MusicBench（Windows 上 ~/data 已链接到 D:\\data），
-可用环境变量 DATA_ROOT 覆盖，例如 GPU 服务器上：
-    set DATA_ROOT=/data
+数据根目录优先级：
+1. 环境变量 DATA_ROOT
+2. 服务器：/HUBU-AI027/data（账号根目录，数据盘空间大）
+3. 其他环境：~/data
+
+本地 Windows 上 ~/data（C:\\Users\\26645\\data）已链接到 D:\\data。
 """
 
 from __future__ import annotations
@@ -12,7 +15,19 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-DATA_ROOT = Path(os.environ.get("DATA_ROOT", Path.home() / "data")).expanduser().resolve()
+SERVER_DATA_ROOT = Path("/HUBU-AI027/data")
+
+
+def _default_data_root() -> Path:
+    env = os.environ.get("DATA_ROOT")
+    if env:
+        return Path(env).expanduser().resolve()
+    if os.name != "nt" and SERVER_DATA_ROOT.parent.is_dir():
+        return SERVER_DATA_ROOT
+    return Path.home() / "data"
+
+
+DATA_ROOT = _default_data_root()
 MUSICBENCH_DIR = DATA_ROOT / "MusicBench"
 AUDIO_DIR = MUSICBENCH_DIR / "audio"
 
