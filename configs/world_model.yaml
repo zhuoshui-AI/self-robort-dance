@@ -1,0 +1,30 @@
+# 阶段 1：可微分世界模型（World Model）配置
+# 对应 SuperMimic 的 dynamics 网络，只学状态转移，不学 reward/termination。
+
+seed: 0
+env_id: Humanoid-v5
+state_dim: 45            # obs[:45] = qpos[2:] + qvel，去掉接触力等高频分量
+
+collect:
+  n_envs: 8
+  steps_per_env: 20000   # 总转移数 ≈ n_envs * steps_per_env
+  action_std: 0.6        # 高斯探索噪声，覆盖 [-1, 1] 动作范围
+  zero_action_prob: 0.1  # 一定比例零动作，增加站立样本
+  data_path: data/wm_transitions.npz
+
+train:
+  epochs: 30
+  steps_per_epoch: 200
+  batch_size: 256
+  horizon: 8             # 与论文一致：8 步自回归窗口
+  lr: 3.0e-4
+  hidden: 512
+  layers: 3
+  dropout: 0.0
+  one_step_weight: 0.5
+  val_ratio: 0.1
+  val_batches: 32
+  device: auto
+
+paths:
+  model_dir: models

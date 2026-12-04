@@ -1,0 +1,40 @@
+# 阶段 2：在世界模型里 BPTT 训练节拍舞蹈策略（纯节拍奖励，无参考动作）
+
+seed: 0
+world_model: models/world_model.pt
+buffer: data/wm_transitions.npz
+
+beats:
+  # 每条想象 rollout 随机抽一个 BPM，学习适应不同节奏
+  bpms: [90, 100, 110, 120, 128, 140]
+
+policy:
+  hidden: 256
+  layers: 3
+
+train:
+  iters: 5000
+  batch_size: 64
+  horizon: 32          # 32 * 0.015s ≈ 0.48s，约一个节拍；与论文默认一致
+  gamma: 0.99
+  lr: 3.0e-4
+  state_noise: 0.01    # 想象状态加噪，缓解世界模型误差被策略利用
+  grad_clip: 1.0
+  log_every: 50
+  device: auto
+
+reward:
+  beat_weight: 2.0     # 拍点处能量权重（比稳定项略大，强调"跳舞"）
+  motion_bonus: 0.1    # 基础运动量，防止策略“站着不动”
+  energy_scale: 5.0    # 关节速度归一化尺度（rad/s）
+  upright_weight: 0.5
+  height_weight: 0.3
+  height_target: 1.4
+  height_sigma: 0.25
+  alive_weight: 1.0
+  ctrl_weight: 0.01
+  smooth_weight: 0.05
+  root_vel_weight: 0.05
+
+paths:
+  model_dir: models
