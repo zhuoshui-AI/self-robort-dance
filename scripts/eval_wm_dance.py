@@ -1,9 +1,12 @@
 """把训练好的策略放回真实 MuJoCo，跟着节拍跳舞并可视化。
 
 用法（项目根目录）：
+    # 有显示器的本机：实时窗口
     python scripts/eval_wm_dance.py --split test_A --idx 0 --render
+    # 无显示器的服务器：离屏渲染并保存视频（自动使用 egl）
     python scripts/eval_wm_dance.py --split test_A --idx 0 --video out/dance.mp4
-    python scripts/eval_wm_dance.py --bpm 128 --seconds 10 --render
+    # 只统计指标、不渲染
+    python scripts/eval_wm_dance.py --bpm 128 --seconds 10
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import torch
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.envs.gl import has_display, setup_headless_gl  # noqa: E402
 from src.world_model.model import SLICE_JOINT_VEL, WorldModel  # noqa: E402
 from src.world_model.policy import DancePolicy  # noqa: E402
 
@@ -79,8 +83,10 @@ def main() -> int:
     parser.add_argument("--bpm", type=float, default=120.0, help="没有数据标注时使用的 BPM")
     parser.add_argument("--seconds", type=float, default=15.0)
     parser.add_argument("--env-id", default="Humanoid-v5")
-    parser.add_argument("--render", action="store_true")
+    parser.add_argument("--render", action="store_true", help="实时窗口渲染（需要显示器；无显示器时自动改为保存视频）")
     parser.add_argument("--video", default=None, help="输出视频路径，如 out/dance.mp4")
+    parser.add_argument("--gl", default="auto", choices=["auto", "glfw", "egl", "osmesa"],
+                        help="MuJoCo 渲染后端；auto 时无显示器自动选 egl")
     parser.add_argument("--device", default="auto")
     args = parser.parse_args()
 
@@ -98,9 +104,22 @@ def main() -> int:
 
     beats = load_beats(args.split, args.idx, args.bpm, args.seconds)
 
+    # 渲染后端必须在 import gymnasium / mujoco 之前确定
+    render = args.render
+    video_path = Path(args.video) if args.video else None
+    if render and not has_display():
+        print("[warn] 当前环境没有图形显示（DISPLAY 未设置），--render 无法打开窗口，改为离屏渲染视频。")
+        render = False
+        if video_path is None:
+            video_path = PROJECT_ROOT / "outputs" / "wm_dance.mp4"
+
+    render_mode = "human" if render else ("rgb_array" if video_path else None)
+    if render_mode:
+        gl = setup_headless_gl(args.gl)
+        print(f"[gl] 渲染后端：{gl}")
+
     import gymnasium as gym
 
-    render_mode = "human" if args.render else ("rgb_array" if args.video else None)
     env = gym.make(args.env_id, render_mode=render_mode)
     obs, _ = env.reset(seed=0)
 
@@ -130,7 +149,14 @@ def main() -> int:
         if render_mode == "human":
             env.render()
         elif render_mode == "rgb_array":
-            frames.append(env.render())
+            try:
+                frames.append(env.render())
+            except Exception as exc:  # noqa: BLE001
+                print(f"[error] 离屏渲染失败：{type(exc).__name__}: {exc}")
+                print("        请安装离屏渲染依赖：apt-get install -y libegl1 libgl1 libosmesa6-dev")
+                print("        或切换后端重试：--gl osmesa")
+                env.close()
+                return 1
 
         if terminated or truncated:
             fell += 1
@@ -142,9 +168,9 @@ def main() -> int:
         try:
             import imageio
 
-            out = Path(args.video)
+            out = video_path
             out.parent.mkdir(parents=True, exist_ok=True)
-            imageio.mimsave(str(out), frames, fps=max(int(round(1.0 / dt)), 1))
+            imageio.mimsave(str(out), frames, fps=max(int(round(1.0 / dt)), 1), macro_block_size=None)
             print(f"[video] 已保存：{out}（{len(frames)} 帧）")
         except ImportError:
             print("[warn] 未安装 imageio，跳过视频保存：pip install imageio imageio-ffmpeg")
