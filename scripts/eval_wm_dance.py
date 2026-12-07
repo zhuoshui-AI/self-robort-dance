@@ -77,7 +77,10 @@ def beat_feature(t: float, beats: np.ndarray) -> tuple[np.ndarray, float]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="在真实 MuJoCo 中回放节拍舞蹈策略")
-    parser.add_argument("--policy", default=str(PROJECT_ROOT / "models" / "dance_wm_policy.pt"))
+    default_best = PROJECT_ROOT / "models" / "dance_wm_policy_best.pt"
+    default_final = PROJECT_ROOT / "models" / "dance_wm_policy.pt"
+    default_policy = str(default_best) if default_best.is_file() else str(default_final)
+    parser.add_argument("--policy", default=default_policy)
     parser.add_argument("--split", default=None, help="MusicBench split，如 test_A")
     parser.add_argument("--idx", type=int, default=0)
     parser.add_argument("--bpm", type=float, default=120.0, help="没有数据标注时使用的 BPM")
@@ -160,7 +163,8 @@ def main() -> int:
                 env.close()
                 return 1
 
-        if terminated or truncated:
+        # 摔倒只计 terminated（触地），truncated 是超时
+        if terminated:
             fell += 1
             obs, _ = env.reset()
             prev_action = torch.zeros(1, wm.action_dim, device=device)

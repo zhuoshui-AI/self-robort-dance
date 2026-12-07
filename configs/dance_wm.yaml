@@ -1,4 +1,12 @@
 # 阶段 2：在世界模型里 BPTT 训练节拍舞蹈策略（纯节拍奖励，无参考动作）
+#
+# 重写了奖励函数以修复旧版塌缩解：
+#   - beat 窗口从 cos² 半波改成 cos⁸ 窄窗口，半功率宽度 ≈ ±0.065 phase
+#   - energy_scale 提到 10.0，取消 clamp 饱和，保留"更用力 = 更多分"梯度
+#   - smooth_weight 0.5→0.05，不再重罚节律性的"拍间收力 → 拍点爆发"
+#   - alive 从 sigmoid(margin/0.03) 改成 clamp(margin/0.4, 0, 1)，全程有梯度
+#   - 想象 rollout 加硬终止：margin<0.1 时 survival 归零，避免世界模型乐观被策略利用
+#   - fall_penalty 线性惩罚改为 (1-alive)² 平方惩罚，边界处梯度更陡
 
 seed: 0
 world_model: models/world_model.pt
@@ -16,27 +24,29 @@ policy:
 train:
   iters: 5000
   batch_size: 64
-  horizon: 32          # 32 * 0.015s ≈ 0.48s，约一个节拍；与论文默认一致
+  horizon: 16          # 16 * 0.015s ≈ 0.24s，≈半个节拍；比旧版 32 更接近世界模型训练的 8 步验证域
   gamma: 0.99
   lr: 3.0e-4
-  state_noise: 0.05    # 想象状态加噪，缓解世界模型误差被策略利用
+  state_noise: 0.03    # 想象状态加噪，缓解世界模型误差被策略利用
   grad_clip: 1.0
   log_every: 50
   device: auto
 
 reward:
-  beat_weight: 1.5     # 拍点处发力权重；只在拍点附近生效
-  motion_bonus: 0.0    # 不再无条件鼓励运动（否则策略会全程乱挥）
-  energy_scale: 3.0    # 关节速度归一化尺度（rad/s）
-  upright_weight: 1.0
-  height_weight: 1.0
+  beat_weight: 2.5     # 拍点处发力权重（窗口内）；能量不饱和时是主要差异化项
+  beat_power: 8        # cos⁸ 幂次，决定拍点窗口宽度（越大越窄）
+  energy_scale: 10.0   # 关节速度 RMS 除以此值归一化；RMS≈5 → energy≈0.5，保留梯度
+  upright_weight: 0.5
+  height_weight: 0.3
   height_target: 1.4   # Humanoid-v5 站立高度
   height_sigma: 0.25
   alive_weight: 2.0
-  fall_penalty: 5.0    # 接近终止边界（z≈1.0/2.0）时的惩罚
+  margin_scale: 0.4    # alive = clamp(min(z-1, 2-z)/margin_scale, 0, 1)，线性不饱和
+  fall_penalty: 10.0   # 临近摔倒边界（(1-alive)² 平方惩罚）
+  hard_margin: 0.1     # margin < 0.1 时 survival 硬终止归零
   ctrl_weight: 0.1
-  smooth_weight: 0.5
-  root_vel_weight: 0.1
+  smooth_weight: 0.05  # 很低，避免把节律性动作当作抖动惩罚
+  root_vel_weight: 0.05
 
 paths:
   model_dir: models

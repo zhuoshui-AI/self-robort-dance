@@ -99,14 +99,19 @@ def main() -> int:
     gen.manual_seed(seed)
 
     model_dir = PROJECT_ROOT / cfg.get("paths", {}).get("model_dir", "models")
-    ckpt_path = model_dir / "dance_wm_policy.pt"
+    final_path = model_dir / "dance_wm_policy.pt"
+    best_path = model_dir / "dance_wm_policy_best.pt"
 
     print(f"[train] wm={wm_path.name}  iters={iters}  batch={batch}  H={horizon}  gamma={gamma}  dt={dt:.4f}s")
     print(f"[train] 动作范围=±{policy.action_scale:.2f}  通道频率≈{1.0 / dt:.1f}Hz，想象时长≈{horizon * dt:.2f}s  device={device}")
 
     history: list[dict[str, float]] = []
     best_return = -float("inf")
+    best_iter = 0
     t0 = time.time()
+
+    # best ckpt 需要单独保存，避免结尾无条件覆盖
+    best_state: dict | None = None
 
     for it in range(1, iters + 1):
         starts = torch.from_numpy(buf.sample_states(rng, batch)).to(device)
@@ -134,34 +139,39 @@ def main() -> int:
             )
             if mean["return"] > best_return:
                 best_return = mean["return"]
-                model_dir.mkdir(parents=True, exist_ok=True)
-                torch.save(
-                    {
-                        "policy": policy.state_dict(),
-                        "policy_hp": policy.hp,
-                        "world_model": str(wm_path),
-                        "dt": dt,
-                        "config": cfg,
-                        "iter": it,
-                        "return": best_return,
-                    },
-                    ckpt_path,
-                )
+                best_iter = it
+                best_state = {
+                    "policy": {k: v.detach().cpu().clone() for k, v in policy.state_dict().items()},
+                    "policy_hp": policy.hp,
+                    "world_model": str(wm_path),
+                    "dt": dt,
+                    "config": cfg,
+                    "iter": it,
+                    "return": best_return,
+                }
 
+    # 保存 best checkpoint（训练中曾出现的最优）
     model_dir.mkdir(parents=True, exist_ok=True)
-    torch.save(
-        {
-            "policy": policy.state_dict(),
-            "policy_hp": policy.hp,
-            "world_model": str(wm_path),
-            "dt": dt,
-            "config": cfg,
-            "iter": iters,
-            "return": best_return,
-        },
-        ckpt_path,
-    )
-    print(f"[done] 策略训练完成，最优想象回报={best_return:.3f}，已保存：{ckpt_path}")
+    if best_state is not None:
+        torch.save(best_state, best_path)
+    # 保存最终 checkpoint（训练结束时的参数）
+    final_state = {
+        "policy": policy.state_dict(),
+        "policy_hp": policy.hp,
+        "world_model": str(wm_path),
+        "dt": dt,
+        "config": cfg,
+        "iter": iters,
+        "return": best_return,
+    }
+    torch.save(final_state, final_path)
+    if best_state is not None and best_iter == iters:
+        print(f"[done] 策略训练完成，最优=最终 iter={best_iter} return={best_return:.3f}")
+    else:
+        print(
+            f"[done] 策略训练完成，最优想象回报={best_return:.3f}（iter {best_iter}）"
+            f"  best={best_path}  final={final_path}"
+        )
     return 0
 
 
