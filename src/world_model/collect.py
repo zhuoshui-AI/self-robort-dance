@@ -34,7 +34,8 @@ def collect(
     state_dim: int = 45,
     n_envs: int = 8,
     steps_per_env: int = 20000,
-    action_std: float = 0.6,
+    action_std: float = 0.2,
+    action_clip: float = 0.4,
     zero_action_prob: float = 0.1,
     seed: int = 0,
 ) -> TransitionBuffer:
@@ -47,6 +48,7 @@ def collect(
     action_dim = int(venv.single_action_space.shape[0])
     dt = float(venv.envs[0].unwrapped.dt)
     print(f"[collect] env={env_id}  n_envs={n_envs}  steps/env={steps_per_env}  dt={dt:.4f}s")
+    print(f"[collect] 动作采样：N(0, {action_std:.2f})，裁剪到环境范围 ±{action_clip:.2f}")
 
     ep_states = [[np.asarray(o, dtype=np.float32)[:state_dim].copy()] for o in obs]
     ep_actions: list[list[np.ndarray]] = [[] for _ in range(n_envs)]
@@ -64,7 +66,8 @@ def collect(
         actions = rng.normal(0.0, action_std, size=(n_envs, action_dim)).astype(np.float32)
         if zero_action_prob > 0:
             actions[rng.random(n_envs) < zero_action_prob] = 0.0
-        actions = np.clip(actions, -1.0, 1.0)
+        # 必须落在 Mujoco 执行器的真实控制范围内，否则命令被静默饱和，世界模型学不到区分
+        actions = np.clip(actions, -action_clip, action_clip)
 
         next_obs, _, terms, truncs, infos = venv.step(actions)
         final_obs = infos.get("final_observation") if isinstance(infos, dict) else None
@@ -124,7 +127,8 @@ def main() -> int:
         state_dim=int(cfg.get("state_dim", 45)),
         n_envs=args.envs if args.envs is not None else int(c.get("n_envs", 8)),
         steps_per_env=args.steps if args.steps is not None else int(c.get("steps_per_env", 20000)),
-        action_std=float(c.get("action_std", 0.6)),
+        action_std=float(c.get("action_std", 0.2)),
+        action_clip=float(c.get("action_clip", 0.4)),
         zero_action_prob=float(c.get("zero_action_prob", 0.1)),
         seed=args.seed if args.seed is not None else int(cfg.get("seed", 0)),
     )

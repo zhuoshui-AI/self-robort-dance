@@ -138,7 +138,9 @@ def main() -> int:
         with torch.no_grad():
             action = policy(wm.encode(state), torch.from_numpy(feat_np).unsqueeze(0).to(device), prev_action)
 
-        obs, _, terminated, truncated, _ = env.step(action.squeeze(0).cpu().numpy())
+        # 策略输出已缩放到动作空间，这里再做一次硬裁剪兜底
+        act = np.clip(action.squeeze(0).cpu().numpy(), env.action_space.low, env.action_space.high)
+        obs, _, terminated, truncated, _ = env.step(act)
         prev_action = action
 
         energy = float(np.sqrt(np.mean(np.square(np.asarray(obs[SLICE_JOINT_VEL], dtype=np.float32)))))
@@ -161,6 +163,7 @@ def main() -> int:
         if terminated or truncated:
             fell += 1
             obs, _ = env.reset()
+            prev_action = torch.zeros(1, wm.action_dim, device=device)
 
     env.close()
 

@@ -11,6 +11,7 @@ beats:
 policy:
   hidden: 256
   layers: 3
+  action_scale: 0.4    # Humanoid-v5 动作范围是 ±0.4，策略输出必须缩放到该范围
 
 train:
   iters: 5000
@@ -18,23 +19,24 @@ train:
   horizon: 32          # 32 * 0.015s ≈ 0.48s，约一个节拍；与论文默认一致
   gamma: 0.99
   lr: 3.0e-4
-  state_noise: 0.01    # 想象状态加噪，缓解世界模型误差被策略利用
+  state_noise: 0.05    # 想象状态加噪，缓解世界模型误差被策略利用
   grad_clip: 1.0
   log_every: 50
   device: auto
 
 reward:
-  beat_weight: 2.0     # 拍点处能量权重（比稳定项略大，强调"跳舞"）
-  motion_bonus: 0.1    # 基础运动量，防止策略“站着不动”
-  energy_scale: 5.0    # 关节速度归一化尺度（rad/s）
-  upright_weight: 0.5
-  height_weight: 0.3
-  height_target: 1.4
+  beat_weight: 1.5     # 拍点处发力权重；只在拍点附近生效
+  motion_bonus: 0.0    # 不再无条件鼓励运动（否则策略会全程乱挥）
+  energy_scale: 3.0    # 关节速度归一化尺度（rad/s）
+  upright_weight: 1.0
+  height_weight: 1.0
+  height_target: 1.4   # Humanoid-v5 站立高度
   height_sigma: 0.25
-  alive_weight: 1.0
-  ctrl_weight: 0.01
-  smooth_weight: 0.05
-  root_vel_weight: 0.05
+  alive_weight: 2.0
+  fall_penalty: 5.0    # 接近终止边界（z≈1.0/2.0）时的惩罚
+  ctrl_weight: 0.1
+  smooth_weight: 0.5
+  root_vel_weight: 0.1
 
 paths:
   model_dir: models

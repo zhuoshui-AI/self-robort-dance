@@ -1,12 +1,13 @@
 """想象 rollout：在世界模型里 BPTT，用「卡拍 + 站立稳定」奖励训练策略。
 
 奖励全部由预测状态解析计算（无需 reward head）：
-    r_beat   = (cos(2πφ) + motion_bonus) * energy      拍点处能量越大越好
+    r_beat   = beat_weight * max(cos(2πφ), 0) * energy  只在拍点附近奖励发力
     r_upright= 1 - 2(x² + y²)                          躯干越竖直越好
     r_height = exp(-((z - z*) / σ)²)                   保持站立高度
-    r_alive  = sigmoid(min(z-1, 2-z) / 0.05)           远离官方终止边界
+    r_alive  = sigmoid(min(z-1, 2-z) / 0.03)           远离官方终止边界
+    r_fall   = -fall_penalty * (1 - r_alive)           接近摔倒边界时明确惩罚
     r_reg    = -控制代价 - 动作平滑 - 根节点速度
-其中 energy 取预测状态下 17 个关节角速度的 RMS。
+其中 energy 取预测状态下 17 个关节角速度的 RMS（归一化后截断到 [0, 1]）。
 """
 
 from __future__ import annotations
@@ -62,23 +63,25 @@ def dance_reward(
     upright = (1.0 - 2.0 * (qx.pow(2) + qy.pow(2))).clamp(-1.0, 1.0)
 
     joint_vel = state[:, SLICE_JOINT_VEL]
-    energy = torch.sqrt(joint_vel.pow(2).mean(dim=-1) + 1e-8) / float(cfg.get("energy_scale", 5.0))
-    energy = energy.clamp(0.0, 3.0)
+    energy = torch.sqrt(joint_vel.pow(2).mean(dim=-1) + 1e-8) / float(cfg.get("energy_scale", 3.0))
+    energy = energy.clamp(0.0, 1.0)
 
-    beat = beat_feat[:, 1]  # cos(2πφ)，拍点处为 1
+    # 只在拍点附近奖励发力：反拍阶段不奖励也不惩罚，避免为了加分而整段乱挥
+    beat = beat_feat[:, 1].clamp(0.0, 1.0)
     height_term = torch.exp(
         -((z - float(cfg.get("height_target", 1.4))) / float(cfg.get("height_sigma", 0.25))).pow(2)
     )
     margin = torch.minimum(z - 1.0, 2.0 - z)
-    alive = torch.sigmoid(margin / 0.05)
+    alive = torch.sigmoid(margin / 0.03)
 
-    reward = (float(cfg.get("beat_weight", 1.0)) * beat + float(cfg.get("motion_bonus", 0.1))) * energy
-    reward = reward + float(cfg.get("upright_weight", 0.5)) * upright
-    reward = reward + float(cfg.get("height_weight", 0.3)) * height_term
-    reward = reward + float(cfg.get("alive_weight", 1.0)) * alive
-    reward = reward - float(cfg.get("ctrl_weight", 0.01)) * action.pow(2).mean(dim=-1)
-    reward = reward - float(cfg.get("smooth_weight", 0.05)) * (action - prev_action).pow(2).mean(dim=-1)
-    reward = reward - float(cfg.get("root_vel_weight", 0.05)) * state[:, SLICE_ROOT_VEL].pow(2).mean(dim=-1)
+    reward = float(cfg.get("beat_weight", 1.5)) * (beat + float(cfg.get("motion_bonus", 0.0))) * energy
+    reward = reward + float(cfg.get("upright_weight", 1.0)) * upright
+    reward = reward + float(cfg.get("height_weight", 1.0)) * height_term
+    reward = reward + float(cfg.get("alive_weight", 2.0)) * alive
+    reward = reward - float(cfg.get("fall_penalty", 5.0)) * (1.0 - alive)
+    reward = reward - float(cfg.get("ctrl_weight", 0.1)) * action.pow(2).mean(dim=-1)
+    reward = reward - float(cfg.get("smooth_weight", 0.5)) * (action - prev_action).pow(2).mean(dim=-1)
+    reward = reward - float(cfg.get("root_vel_weight", 0.1)) * state[:, SLICE_ROOT_VEL].pow(2).mean(dim=-1)
     return reward, alive
 
 

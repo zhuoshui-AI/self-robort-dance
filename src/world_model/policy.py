@@ -18,6 +18,7 @@ class DancePolicy(nn.Module):
         action_dim: int = 17,
         hidden: int = 256,
         layers: int = 3,
+        action_scale: float = 0.4,
     ):
         super().__init__()
         self.hp = {
@@ -26,7 +27,9 @@ class DancePolicy(nn.Module):
             "action_dim": action_dim,
             "hidden": hidden,
             "layers": layers,
+            "action_scale": action_scale,
         }
+        self.action_scale = float(action_scale)
         blocks: list[nn.Module] = []
         in_dim = state_dim + beat_dim + action_dim
         for _ in range(layers):
@@ -43,4 +46,5 @@ class DancePolicy(nn.Module):
         prev_action: torch.Tensor,
     ) -> torch.Tensor:
         x = torch.cat([state_norm, beat_feat, prev_action], dim=-1)
-        return torch.tanh(self.net(x))
+        # 缩放到环境的真实动作范围（Humanoid-v5 为 ±0.4），而不是 ±1
+        return self.action_scale * torch.tanh(self.net(x))

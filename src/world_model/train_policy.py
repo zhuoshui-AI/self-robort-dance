@@ -82,6 +82,7 @@ def main() -> int:
         action_dim=buf.action_dim,
         hidden=int(pcfg.get("hidden", 256)),
         layers=int(pcfg.get("layers", 3)),
+        action_scale=float(pcfg.get("action_scale", 0.4)),
     ).to(device)
     optimizer = torch.optim.AdamW(policy.parameters(), lr=float(tcfg.get("lr", 3e-4)), weight_decay=1e-5)
 
@@ -101,7 +102,7 @@ def main() -> int:
     ckpt_path = model_dir / "dance_wm_policy.pt"
 
     print(f"[train] wm={wm_path.name}  iters={iters}  batch={batch}  H={horizon}  gamma={gamma}  dt={dt:.4f}s")
-    print(f"[train] 通道频率≈{1.0 / dt:.1f}Hz，想象时长≈{horizon * dt:.2f}s  device={device}")
+    print(f"[train] 动作范围=±{policy.action_scale:.2f}  通道频率≈{1.0 / dt:.1f}Hz，想象时长≈{horizon * dt:.2f}s  device={device}")
 
     history: list[dict[str, float]] = []
     best_return = -float("inf")
